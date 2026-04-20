@@ -1,0 +1,25 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <MudText>Brak dostępu.</MudText>
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Nie znaleziono</PageTitle>
+        <MudText>Strona nie istnieje.</MudText>
+    </NotFound>
+</Router>
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using MudBlazor
+@using QuizEngine.Web.Shared

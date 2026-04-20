@@ -1,0 +1,346 @@
+@page "/quizzes/{Id:guid}"
+@attribute [Authorize]
+@inject ApiService Api
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthProvider
+@inject IJSRuntime JS
+
+<PageTitle>@(_quiz?.Title ?? "Quiz") – QuizEngine</PageTitle>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_quiz is null)
+{
+    <MudAlert Severity="Severity.Error">Quiz nie został znaleziony.</MudAlert>
+}
+else if (_result is not null)
+{
+    <MudGrid Justify="Justify.Center" Class="mt-6">
+        <MudItem xs="12" md="7">
+            <MudPaper Elevation="3" Class="pa-8 text-center" Style="border-radius:16px;">
+                <MudText Style="font-size:64px;">@(_result.Passed ? "🏆" : "😔")</MudText>
+                <MudText Typo="Typo.h4" Style="font-weight:700;" Class="mt-2">
+                    @(_result.Passed ? "Gratulacje!" : "Nie zdałeś")
+                </MudText>
+                <MudText Typo="Typo.h2" Color="@(_result.Passed ? Color.Success : Color.Error)"
+                         Style="font-weight:800;" Class="my-4">
+                    @_result.ScorePercent%
+                </MudText>
+
+                <MudGrid Justify="Justify.Center" Class="mb-6">
+                    <MudItem xs="4">
+                        <MudPaper Elevation="0" Class="pa-3"
+                                  Style="border-radius:10px; background:var(--mud-palette-background-grey);">
+                            <MudText Typo="Typo.h5" Style="font-weight:700;">
+                                @_result.CorrectAnswers/@_result.TotalQuestions
+                            </MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Poprawnych pytań</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="4">
+                        <MudPaper Elevation="0" Class="pa-3"
+                                  Style="border-radius:10px; background:var(--mud-palette-background-grey);">
+                            <MudText Typo="Typo.h5" Style="font-weight:700;">
+                                @_result.EarnedPoints/@_result.TotalPoints
+                            </MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Punktów</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="4">
+                        <MudPaper Elevation="0" Class="pa-3"
+                                  Style="border-radius:10px; background:var(--mud-palette-background-grey);">
+                            <MudText Typo="Typo.h5" Style="font-weight:700;">
+                                @_result.Duration.Minutes:@_result.Duration.Seconds.ToString("D2")
+                            </MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Czas</MudText>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+
+                @if (_result.Passed && _result.CertificateId.HasValue)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Large"
+                               StartIcon="@Icons.Material.Filled.Download" Class="mr-2 mb-2"
+                               OnClick="@(() => DownloadCertificate(_result.CertificateId.Value))"
+                               Disabled="_downloadingCert">
+                        @if (_downloadingCert)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                        }
+                        Pobierz certyfikat
+                    </MudButton>
+                }
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Large"
+                           Class="mr-2 mb-2"
+                           OnClick="@(() => Navigation.NavigateTo($"/quizzes/{Id}/leaderboard"))">
+                    Zobacz ranking
+                </MudButton>
+                <MudButton Variant="Variant.Text" Class="mb-2"
+                           OnClick="@(() => Navigation.NavigateTo("/quizzes"))">
+                    Powrót do listy
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+else if (_attempt is null)
+{
+    <MudGrid Justify="Justify.Center" Class="mt-6">
+        <MudItem xs="12" md="7">
+            <MudPaper Elevation="3" Class="pa-8" Style="border-radius:16px;">
+                <MudText Typo="Typo.h4" Style="font-weight:700;" Class="mb-2">@_quiz.Title</MudText>
+                <MudText Color="Color.Secondary" Class="mb-6">@_quiz.Description</MudText>
+                <MudGrid Class="mb-6">
+                    <MudItem xs="4" Class="text-center">
+                        <MudText Typo="Typo.h5" Style="font-weight:700;">@_quiz.Questions.Count</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Pytań</MudText>
+                    </MudItem>
+                    <MudItem xs="4" Class="text-center">
+                        <MudText Typo="Typo.h5" Style="font-weight:700;">@(_quiz.TimeLimitSeconds / 60) min</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Limit czasu</MudText>
+                    </MudItem>
+                    <MudItem xs="4" Class="text-center">
+                        <MudText Typo="Typo.h5" Style="font-weight:700;">@_quiz.PassingScorePercent%</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Próg zdania</MudText>
+                    </MudItem>
+                </MudGrid>
+
+                @if (_isOwner)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" FullWidth="true"
+                               StartIcon="@Icons.Material.Filled.Edit" Class="mb-3"
+                               OnClick="@(() => Navigation.NavigateTo($"/quizzes/edit/{Id}"))">
+                        Edytuj quiz
+                    </MudButton>
+                }
+
+                <MudAlert Severity="Severity.Info" Class="mb-6">
+                    Możesz podejść do quizu tylko raz na 24 godziny.
+                </MudAlert>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                           Size="Size.Large" OnClick="StartQuiz" Disabled="_starting"
+                           Style="border-radius:8px; font-weight:600;">
+                    @if (_starting)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    }
+                    Rozpocznij quiz
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+else
+{
+    <MudGrid Justify="Justify.Center">
+        <MudItem xs="12" md="8">
+            <MudPaper Elevation="1" Class="pa-3 mb-4 d-flex align-center justify-space-between"
+                      Style="border-radius:10px;">
+                <MudText Style="font-weight:600;">@_quiz.Title</MudText>
+                <MudChip T="string" Color="@(_remainingSeconds < 60 ? Color.Error : Color.Primary)"
+                         Icon="@Icons.Material.Filled.Timer" Size="Size.Medium">
+                    @($"{_remainingSeconds / 60:D2}:{_remainingSeconds % 60:D2}")
+                </MudChip>
+            </MudPaper>
+
+            <MudProgressLinear Value="@((_currentQ + 1.0) / _quiz.Questions.Count * 100)"
+                               Color="Color.Primary" Class="mb-2" Rounded="true" Size="Size.Medium" />
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">
+                Pytanie @(_currentQ + 1) z @_quiz.Questions.Count
+            </MudText>
+
+            @{
+                var q = _quiz.Questions[_currentQ];
+            }
+            <MudPaper Elevation="2" Class="pa-6 mb-4" Style="border-radius:12px;">
+                <MudText Typo="Typo.h6" Style="font-weight:600;" Class="mb-4">@q.Text</MudText>
+
+                @if (q.Type == QuestionType.OpenEnded)
+                {
+                    <MudTextField @bind-Value="_openAnswers[q.Id]"
+                                  Label="Twoja odpowiedź" Variant="Variant.Outlined"
+                                  Lines="3" FullWidth="true" />
+                }
+                else if (q.Type == QuestionType.MultiChoice)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">
+                        Zaznacz wszystkie poprawne odpowiedzi
+                    </MudText>
+                    @foreach (var ans in q.Answers)
+                    {
+                        var answerId = ans.Id;
+                        <MudCheckBox T="bool"
+                                     Value="@(_multiAnswers[q.Id].Contains(answerId))"
+                                     ValueChanged="@(v => ToggleMultiAnswer(q.Id, answerId, v))"
+                                     Color="Color.Primary" Class="mb-2">
+                            @ans.Text
+                        </MudCheckBox>
+                    }
+                }
+                else
+                {
+                    <MudRadioGroup T="Guid?" @bind-Value="_selectedAnswers[q.Id]">
+                        @foreach (var ans in q.Answers)
+                        {
+                            <MudRadio T="Guid?" Value="@((Guid?)ans.Id)" Color="Color.Primary" Class="mb-2">
+                                @ans.Text
+                            </MudRadio>
+                        }
+                    </MudRadioGroup>
+                }
+            </MudPaper>
+
+            <MudGrid>
+                <MudItem xs="6">
+                    @if (_currentQ > 0)
+                    {
+                        <MudButton Variant="Variant.Outlined" OnClick="PrevQuestion"
+                                   FullWidth="true">Poprzednie</MudButton>
+                    }
+                </MudItem>
+                <MudItem xs="6">
+                    @if (_currentQ < _quiz.Questions.Count - 1)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   OnClick="NextQuestion" FullWidth="true">Następne</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Success"
+                                   OnClick="SubmitQuiz" FullWidth="true" Disabled="_submitting">
+                            @if (_submitting)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            }
+                            Zakończ quiz
+                        </MudButton>
+                    }
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+}
+
+@implements IDisposable
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    QuizEngine.Web.Models.QuizDetail? _quiz;
+    StartAttemptResponse? _attempt;
+    AttemptResult? _result;
+    bool _loading = true, _starting, _submitting, _isOwner, _downloadingCert;
+    int _currentQ = 0, _remainingSeconds;
+    System.Threading.Timer? _timer;
+
+    Dictionary<Guid, Guid?> _selectedAnswers = new();
+    Dictionary<Guid, HashSet<Guid>> _multiAnswers = new();
+    Dictionary<Guid, string> _openAnswers = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _quiz = await Api.GetQuizAsync(Id);
+            if (_quiz is not null)
+            {
+                var state = await AuthProvider.GetAuthenticationStateAsync();
+                var userIdClaim = state.User.FindFirst(
+                    System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (Guid.TryParse(userIdClaim, out var userId))
+                    _isOwner = _quiz.CreatedByUserId == userId;
+            }
+        }
+        catch { Snackbar.Add("Błąd ładowania quizu", Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    async Task StartQuiz()
+    {
+        _starting = true;
+        _attempt = await Api.StartAttemptAsync(Id);
+        if (_attempt is null)
+        {
+            Snackbar.Add("Nie można rozpocząć quizu (może już podchodziłeś w ciągu 24h)", Severity.Error);
+            _starting = false;
+            return;
+        }
+        _remainingSeconds = _attempt.TimeLimitSeconds;
+        foreach (var q in _quiz!.Questions)
+        {
+            _selectedAnswers[q.Id] = null;
+            _multiAnswers[q.Id] = new HashSet<Guid>();
+            _openAnswers[q.Id] = "";
+        }
+        _timer = new System.Threading.Timer(_ =>
+        {
+            _remainingSeconds--;
+            if (_remainingSeconds <= 0) InvokeAsync(SubmitQuiz);
+            else InvokeAsync(StateHasChanged);
+        }, null, 1000, 1000);
+        _starting = false;
+    }
+
+    void NextQuestion() { if (_currentQ < _quiz!.Questions.Count - 1) _currentQ++; }
+    void PrevQuestion() { if (_currentQ > 0) _currentQ--; }
+
+    void ToggleMultiAnswer(Guid questionId, Guid answerId, bool selected)
+    {
+        if (selected) _multiAnswers[questionId].Add(answerId);
+        else _multiAnswers[questionId].Remove(answerId);
+    }
+
+    async Task SubmitQuiz()
+    {
+        if (_submitting) return;
+        _submitting = true;
+        _timer?.Dispose();
+
+        var answers = _quiz!.Questions.Select(q =>
+        {
+            if (q.Type == QuestionType.MultiChoice)
+            {
+                return new SubmitAnswerRequest(
+                    q.Id, null,
+                    _multiAnswers[q.Id].ToList(),
+                    null
+                );
+            }
+            return new SubmitAnswerRequest(
+                q.Id,
+                _selectedAnswers.TryGetValue(q.Id, out var sel) ? sel : null,
+                null,
+                _openAnswers.TryGetValue(q.Id, out var open) ? open : null
+            );
+        }).ToList();
+
+        _result = await Api.SubmitAttemptAsync(_attempt!.AttemptId, new SubmitAttemptRequest(answers));
+        if (_result is null) Snackbar.Add("Błąd wysyłania odpowiedzi", Severity.Error);
+        _submitting = false;
+    }
+
+    async Task DownloadCertificate(Guid certId)
+    {
+        _downloadingCert = true;
+        try
+        {
+            var token = await JS.InvokeAsync<string?>("localStorage.getItem", "auth_token");
+            await JS.InvokeVoidAsync("downloadCertificate",
+                $"http://localhost:5000/api/certificates/{certId}/download",
+                token);
+        }
+        finally
+        {
+            _downloadingCert = false;
+        }
+    }
+    async Task<string?> GetToken()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        return await JS.InvokeAsync<string?>("localStorage.getItem", "auth_token");
+    }
+    public void Dispose() => _timer?.Dispose();
+}

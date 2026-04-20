@@ -1,0 +1,124 @@
+@page "/quizzes"
+@attribute [Authorize]
+@inject ApiService Api
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthProvider
+
+<PageTitle>Quizy – QuizEngine</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1" Style="font-weight:700;">Dostępne quizy</MudText>
+<MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-6">Wybierz quiz i sprawdź swoją wiedzę</MudText>
+
+<MudGrid Class="mb-6" AlignItems="AlignItems.Center">
+    <MudItem xs="12" sm="8">
+        <MudTextField @bind-Value="_search" Placeholder="Szukaj quizów..." Variant="Variant.Outlined"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true"
+                      DebounceInterval="400" TextChanged="@(async (string s) => { _search = s; await LoadQuizzes(); })" />
+    </MudItem>
+    <MudItem xs="12" sm="4" Class="d-flex justify-end">
+        <MudButton Href="/quizzes/create" Variant="Variant.Filled" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add" Style="border-radius:8px;">
+            Utwórz quiz
+        </MudButton>
+    </MudItem>
+</MudGrid>
+
+@if (_loading)
+{
+    <MudGrid>
+        @for (int i = 0; i < 6; i++)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="180px" Style="border-radius:12px;" />
+            </MudItem>
+        }
+    </MudGrid>
+}
+else if (_quizzes is null || _quizzes.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Brak quizów. Bądź pierwszy i utwórz quiz!</MudAlert>
+}
+else
+{
+    <MudGrid>
+        @foreach (var quiz in _quizzes)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2" Style="border-radius:12px; height:100%; cursor:pointer;"
+                         @onclick="@(() => Navigation.NavigateTo($"/quizzes/{quiz.Id}"))">
+                    <MudCardContent>
+                        <MudText Typo="Typo.h6" Style="font-weight:600;">@quiz.Title</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1 mb-3">
+                            @quiz.Description
+                        </MudText>
+                        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                            <MudChip T="string" Icon="@Icons.Material.Filled.Quiz" Size="Size.Small" Color="Color.Primary"
+                                     Variant="Variant.Outlined">
+                                @quiz.QuestionCount pytań
+                            </MudChip>
+                            <MudChip T="string" Icon="@Icons.Material.Filled.Timer" Size="Size.Small" Color="Color.Secondary"
+                                     Variant="Variant.Outlined">
+                                @(quiz.TimeLimitSeconds / 60) min
+                            </MudChip>
+                            <MudChip T="string" Icon="@Icons.Material.Filled.Grade" Size="Size.Small" Color="Color.Warning"
+                                     Variant="Variant.Outlined">
+                                @quiz.PassingScorePercent% próg
+                            </MudChip>
+                        </MudStack>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                   Style="border-radius:6px; margin:8px;"
+                                   OnClick="@(() => Navigation.NavigateTo($"/quizzes/{quiz.Id}"))">
+                            Rozwiąż quiz
+                        </MudButton>
+                        @if (quiz.CreatedByUserId == _currentUserId)
+                        {
+                            <span @onclick:stopPropagation="true">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning"
+                                               OnClick="@(() => Navigation.NavigateTo($"/quizzes/edit/{quiz.Id}"))" />
+                            </span>
+                        }
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+
+    @if (_totalPages > 1)
+    {
+        <MudPagination Class="mt-6 d-flex justify-center" Count="_totalPages" Selected="_page"
+                       SelectedChanged="@(async (int p) => { _page = p; await LoadQuizzes(); })" />
+    }
+}
+
+@code {
+    List<QuizSummary>? _quizzes;
+    bool _loading = true;
+    string _search = "";
+    int _page = 1, _totalPages = 1;
+    Guid _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        var claim = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        Guid.TryParse(claim, out _currentUserId);
+        await LoadQuizzes();
+    }
+
+    async Task LoadQuizzes()
+    {
+        _loading = true;
+        try
+        {
+            var result = await Api.GetQuizzesAsync(_page, 9, _search);
+            _quizzes = result?.Items;
+            _totalPages = result?.TotalPages ?? 1;
+        }
+        catch { Snackbar.Add("Błąd ładowania quizów", Severity.Error); }
+        finally { _loading = false; }
+    }
+    
+}

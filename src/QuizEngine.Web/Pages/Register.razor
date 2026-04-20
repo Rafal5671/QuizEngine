@@ -1,0 +1,63 @@
+@page "/register"
+@inject ApiService Api
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Rejestracja – QuizEngine</PageTitle>
+
+<MudGrid Justify="Justify.Center" Class="mt-10">
+    <MudItem xs="12" sm="8" md="5">
+        <MudPaper Elevation="3" Class="pa-8" Style="border-radius:16px;">
+            <MudText Typo="Typo.h4" Align="Align.Center" Class="mb-1" Style="font-weight:700;">Utwórz konto</MudText>
+            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary" Class="mb-6">Dołącz do QuizEngine</MudText>
+
+            <MudTextField @bind-Value="_username" Label="Nazwa użytkownika"
+                          Variant="Variant.Outlined" Class="mb-4" FullWidth="true" />
+            <MudTextField @bind-Value="_email" Label="Email" InputType="InputType.Email"
+                          Variant="Variant.Outlined" Class="mb-4" FullWidth="true" />
+            <MudTextField @bind-Value="_password" Label="Hasło" InputType="InputType.Password"
+                          Variant="Variant.Outlined" Class="mb-6" FullWidth="true" />
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       Size="Size.Large" OnClick="DoRegister" Disabled="_loading"
+                       Style="border-radius:8px; font-weight:600;">
+                @if (_loading) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Zarejestruj się
+            </MudButton>
+
+            <MudDivider Class="my-4" />
+            <MudText Align="Align.Center" Typo="Typo.body2">
+                Masz już konto? <MudLink Href="/login">Zaloguj się</MudLink>
+            </MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    string _username = "", _email = "", _password = "";
+    bool _loading;
+
+    async Task DoRegister()
+    {
+        _loading = true;
+        try
+        {
+            var result = await Api.RegisterAsync(new RegisterRequest(_username, _email, _password));
+            if (result is not null)
+            {
+                await AuthProvider.SetTokenAsync(result.Token);
+                Navigation.NavigateTo("/quizzes");
+            }
+            else
+            {
+                Snackbar.Add("Błąd rejestracji", Severity.Error);
+            }
+        }
+        catch
+        {
+            Snackbar.Add("Email lub nazwa użytkownika już zajęte", Severity.Error);
+        }
+        finally { _loading = false; }
+    }
+}

@@ -1,0 +1,61 @@
+@page "/login"
+@inject ApiService Api
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Logowanie – QuizEngine</PageTitle>
+
+<MudGrid Justify="Justify.Center" Class="mt-10">
+    <MudItem xs="12" sm="8" md="5">
+        <MudPaper Elevation="3" Class="pa-8" Style="border-radius:16px;">
+            <MudText Typo="Typo.h4" Align="Align.Center" Class="mb-1" Style="font-weight:700;">Witaj z powrotem</MudText>
+            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary" Class="mb-6">Zaloguj się do swojego konta</MudText>
+
+            <MudTextField @bind-Value="_email" Label="Email" InputType="InputType.Email"
+                          Variant="Variant.Outlined" Class="mb-4" FullWidth="true" />
+            <MudTextField @bind-Value="_password" Label="Hasło" InputType="InputType.Password"
+                          Variant="Variant.Outlined" Class="mb-6" FullWidth="true" />
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       Size="Size.Large" OnClick="DoLogin" Disabled="_loading"
+                       Style="border-radius:8px; font-weight:600;">
+                @if (_loading) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Zaloguj się
+            </MudButton>
+
+            <MudDivider Class="my-4" />
+            <MudText Align="Align.Center" Typo="Typo.body2">
+                Nie masz konta? <MudLink Href="/register">Zarejestruj się</MudLink>
+            </MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    string _email = "", _password = "";
+    bool _loading;
+
+    async Task DoLogin()
+    {
+        _loading = true;
+        try
+        {
+            var result = await Api.LoginAsync(new LoginRequest(_email, _password));
+            if (result is not null)
+            {
+                await AuthProvider.SetTokenAsync(result.Token);
+                Navigation.NavigateTo("/quizzes");
+            }
+            else
+            {
+                Snackbar.Add("Nieprawidłowy email lub hasło", Severity.Error);
+            }
+        }
+        catch
+        {
+            Snackbar.Add("Błąd połączenia z serwerem", Severity.Error);
+        }
+        finally { _loading = false; }
+    }
+}

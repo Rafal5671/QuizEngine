@@ -1,0 +1,70 @@
+@page "/quizzes/{Id:guid}/leaderboard"
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+<PageTitle>Ranking – QuizEngine</PageTitle>
+
+<MudButton Href="/quizzes" StartIcon="@Icons.Material.Filled.ArrowBack"
+           Variant="Variant.Text" Class="mb-4">Powrót</MudButton>
+
+<MudText Typo="Typo.h4" Style="font-weight:700;" Class="mb-1">🏆 Ranking</MudText>
+<MudText Color="Color.Secondary" Class="mb-6">Najlepsze wyniki dla tego quizu</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_entries is null || _entries.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Brak wyników. Bądź pierwszy!</MudAlert>
+}
+else
+{
+    <MudPaper Elevation="2" Style="border-radius:12px; overflow:hidden;">
+        <MudTable Items="_entries" Hover="true" Elevation="0">
+            <HeaderContent>
+                <MudTh Style="font-weight:700;">Miejsce</MudTh>
+                <MudTh Style="font-weight:700;">Użytkownik</MudTh>
+                <MudTh Style="font-weight:700;">Wynik</MudTh>
+                <MudTh Style="font-weight:700;">Data</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    @if (context.Rank == 1) { <MudText Style="font-size:20px;">🥇</MudText> }
+                    else if (context.Rank == 2) { <MudText Style="font-size:20px;">🥈</MudText> }
+                    else if (context.Rank == 3) { <MudText Style="font-size:20px;">🥉</MudText> }
+                    else { <MudText>@context.Rank</MudText> }
+                </MudTd>
+                <MudTd><MudText Style="font-weight:500;">@context.Username</MudText></MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(context.ScorePercent >= 90 ? Color.Success : context.ScorePercent >= 70 ? Color.Warning : Color.Error)">
+                        @context.ScorePercent%
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        @context.FinishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                    </MudText>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    List<LeaderboardEntry>? _entries;
+    bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await Api.GetLeaderboardAsync(Id);
+            _entries = result?.Items;
+        }
+        catch { Snackbar.Add("Błąd ładowania rankingu", Severity.Error); }
+        finally { _loading = false; }
+    }
+}

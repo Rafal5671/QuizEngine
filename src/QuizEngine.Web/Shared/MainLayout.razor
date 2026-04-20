@@ -1,0 +1,58 @@
+@inherits LayoutComponentBase
+@inject JwtAuthStateProvider AuthProvider
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="_theme" />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudPopoverProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Color="Color.Dark">
+        <MudText Typo="Typo.h6" Class="ml-2" Style="font-weight:700; letter-spacing:1px;">
+            🎯 QuizEngine
+        </MudText>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <MudButton Href="/quizzes" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Quiz">Quizy</MudButton>
+                <MudButton Href="/quizzes/create" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Add">Utwórz</MudButton>
+                <MudButton OnClick="Logout" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Logout">Wyloguj</MudButton>
+            </Authorized>
+            <NotAuthorized>
+                <MudButton Href="/login" Color="Color.Inherit">Zaloguj</MudButton>
+                <MudButton Href="/register" Color="Color.Inherit" Variant="Variant.Outlined">Rejestracja</MudButton>
+            </NotAuthorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="mt-6 mb-10">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using MudBlazor
+@using QuizEngine.Web.Services
+
+@code {
+    private MudTheme _theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#6366F1",
+            Secondary = "#8B5CF6",
+            Background = "#F8FAFC",
+            Surface = "#FFFFFF",
+            AppbarBackground = "#1E1B4B",
+        }
+    };
+
+    private async Task Logout()
+    {
+        await AuthProvider.ClearTokenAsync();
+        Navigation.NavigateTo("/login");
+    }
+}
